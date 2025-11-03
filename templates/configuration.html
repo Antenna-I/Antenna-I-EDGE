@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Update Configuration</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }
+        th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        input[type="text"] { width: 100%; padding: 6px; box-sizing: border-box; }
+        button { padding: 8px 12px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div style="display: flex; justify-content: space-between; align-items: center;">
+    <h1>Update Configuration</h1>
+    <a href="/dashboard" style="background-color:#28a745;color:white;padding:8px 12px;border-radius:5px;text-decoration:none;font-weight:bold;">
+        📡 Back to dashboard
+    </a>
+</div>
+
+    <form id="config">
+        <table>
+            <thead>
+                <tr>
+                    <th>Antenna Type</th>
+                    <th>Timezone</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if config %}
+                <tr>
+                    <td><input type="text" name="antenna_type" value="{{ config.antenna_type }}"></td>
+                    <td><input type="text" name="timezone" value="{{ config.timezone }}"></td>
+                </tr>
+                {% endif %}
+            </tbody>
+        </table>
+                <table>
+            <thead>
+                <tr>
+                    <th>Threshold</th>
+                    <th>Retrain Interval (days)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if config %}
+                <tr>
+                    <td><input type="number" step="0.01" name="threshold" value="{{ config.threshold }}"></td>
+                    <td><input type="number" name="retrain_interval" value="{{ config.retrain_interval }}"></td>
+                </tr>
+                {% endif %}
+            </tbody>
+        </table>
+        <button type="submit">💾 Save Configuration</button>
+    </form>
+
+    <script>
+    document.getElementById("config").addEventListener("submit", function(event) {
+        event.preventDefault();
+    
+        const formData = new FormData(event.target);
+        const config = {};
+    
+        formData.forEach((value, key) => {
+            if (value === "true" || value === "false") {
+                config[key] = (value === "true");
+            } else if (!isNaN(value) && value !== "") {
+                config[key] = Number(value);
+            } else {
+                config[key] = value;
+            }
+        });
+        console.log("Sending config:", config, JSON.stringify(config));
+        fetch("/config", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(config)
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                alert("✅ Configuration updated successfully!");
+                // Optional: update form values with returned config
+                Object.entries(data.config).forEach(([key, value]) => {
+                    const input = document.querySelector(`[name="${key}"]`);
+                    if (input) input.value = value;
+                });
+            } else {
+                alert("❌ Failed to update configuration.");
+            }
+        })
+        .catch(err => {
+            console.error("Update failed:", err);
+            alert("❌ Failed to update configuration.");
+        });
+    });
+    </script>
+</body>
+</html>

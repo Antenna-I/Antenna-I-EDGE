@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>📡 Antenna Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f9f9f9; }
+        h1, h2 { color: #333; }
+        table { border-collapse: collapse; margin-top: 10px; width: 100%; }
+        th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+        th { background: #eee; }
+        .card { background: white; padding: 15px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        button.refresh-btn { background-color: #8db2c7; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+        button.update-submit { background-color: #007BFF; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer;}
+    </style>
+</head>
+<body>
+
+<div style="display: flex; justify-content: space-between; align-items: center;">
+    <h1>📡 Antenna Dashboard</h1>
+    <a href="/config" style="background-color:#007BFF;color:white;padding:8px 12px;border-radius:5px;text-decoration:none;font-weight:bold;">
+        ⚙️ Configuration
+    </a>
+</div>
+
+<!-- Detection Summary -->
+<div style="display: flex; justify-content: space-between; align-items: center;"> 
+    <h2>Detection Summary</h2>
+    <button class="refresh-btn" id="refresh-detection">🔄 Refresh</button>
+</div>
+<div class="card" id="detection-summary">
+    <div id="detection-content"><p>Loading...</p></div>
+</div>
+
+<!-- 🔧 Update Label Section -->
+<h2>Update Label</h2>
+<div class="card">
+    <form id="update-log-form">
+        <label for="start_time">Start Time:</label>
+        <select name="start_time" id="start_time" required></select>
+        &nbsp;
+        <label for="end_time">End Time:</label>
+        <select name="end_time" id="end_time" required></select>
+        &nbsp;
+        <label for="label">Label:</label>
+        <select name="label" id="label" required>
+            <option value="0">Normal</option>
+            <option value="1">Abnormal</option>
+        </select>
+        &nbsp;&nbsp;
+        <button class="update-submit" type="submit">Update Log</button>
+    </form>
+</div>
+
+<script>
+/* ---------- Popup helper ---------- */
+function showPopup(msg) {
+    const popup = document.createElement("div");
+    popup.textContent = msg;
+    Object.assign(popup.style, {
+        position: "fixed", top: "20px", right: "20px",
+        backgroundColor: "#333", color: "#fff", padding: "10px 20px",
+        borderRadius: "5px", zIndex: 1000
+    });
+    document.body.appendChild(popup);
+    setTimeout(() => popup.remove(), 4000);
+}
+
+/* ---------- Detection Summary ---------- */
+async function refreshDetectionSummary() {
+    try {
+        const res = await fetch("/logs/summary");
+        const summary = (await res.json()).detection_summary;
+
+        const container = document.getElementById("detection-content");
+        if (!summary || Object.keys(summary).length === 0) {
+            container.innerHTML = "<p>No detection data available.</p>";
+            return;
+        }
+
+        container.innerHTML = `
+            <table>
+                <tr>
+                    <th>Online Sensors</th>
+                    <th>Prediction</th>
+                    <th>Probability</th>
+                    <th>Updated On</th>
+                    <th>Antenna</th>
+                </tr>
+                <tr>
+                    <td>${summary.online_sensors}</td>
+                    <td style="color: ${summary.prediction === 'Abnormal' ? 'red' : 'green'};font-weight: ${summary.prediction === 'Abnormal' ? 'bold' : 'normal'};">
+                        ${summary.prediction}
+                    </td>
+                    <td>${typeof summary.probability === 'number'
+                        ? (summary.probability * 100).toFixed(2) + '%'
+                        : summary.probability}</td>
+                    <td>${summary.updated_on}</td>
+                    <td>${summary.antenna}</td>
+                </tr>
+            </table>
+        `;
+    } catch (err) {
+        console.error("Failed to refresh detection summary", err);
+        showPopup("❌ Failed to refresh detection summary");
+    }
+}
+
+/* ---------- Fetch timestamps for Update Log ---------- */
+async function fetchTimestamps() {
+    try {
+        const res = await fetch("/timestamps");
+        const data = await res.json();
+        const startSelect = document.getElementById("start_time");
+        const endSelect = document.getElementById("end_time");
+
+        startSelect.innerHTML = "";
+        endSelect.innerHTML = "";
+
+        if (data.timestamps && data.timestamps.length > 0) {
+            data.timestamps.forEach((ts, idx) => {
+                const opt1 = document.createElement("option");
+                opt1.value = ts;
+                opt1.textContent = ts;
+                if (idx === 0) opt1.selected = true; // select most recent
+                startSelect.appendChild(opt1);
+
+                const opt2 = document.createElement("option");
+                opt2.value = ts;
+                opt2.textContent = ts;
+                if (idx === 0) opt2.selected = true; // select most recent
+                endSelect.appendChild(opt2);
+            });
+        } else {
+            const opt = document.createElement("option");
+            opt.textContent = "No timestamps available";
+            opt.disabled = true;
+            opt.selected = true;
+            startSelect.appendChild(opt.cloneNode(true));
+            endSelect.appendChild(opt.cloneNode(true));
+        }
+    } catch (err) {
+        console.error("Failed to fetch timestamps", err);
+        showPopup("❌ Failed to fetch timestamps");
+    }
+}
+
+/* ---------- Handle Update Log Form ---------- */
+async function handleUpdateLog(event) {
+    event.preventDefault();
+    const form = document.getElementById("update-log-form");
+    const formData = new FormData(form);
+
+    try {
+        const res = await fetch("/update-log", { method: "POST", body: formData });
+        const data = await res.json();
+        if (data.status === "updated") {
+            showPopup(`✅ Updated ${data.rows_updated || 0} rows successfully!`);
+        } else if (data.status === "no_rows") {
+            showPopup("⚠️ No rows found in the selected range.");
+        } else if (data.status === "no_data") {
+            showPopup("⚠️ Log file empty, nothing to update.");
+        } else {
+            showPopup("❌ Failed to update log.");
+        }
+
+        refreshDetectionSummary();
+    } catch (err) {
+        console.error("Update failed:", err);
+        showPopup("❌ Failed to update log.");
+    }
+}
+
+/* ---------- Initialization ---------- */
+document.addEventListener("DOMContentLoaded", function() {
+    refreshDetectionSummary();
+    fetchTimestamps();
+
+    // Auto-refresh every few seconds
+    setInterval(() => {
+        refreshDetectionSummary();
+    }, 5000);
+
+    // Auto-refresh timestamps every 10 seconds
+    setInterval(fetchTimestamps, 10000);
+
+    document.getElementById("refresh-detection").addEventListener("click", () => {
+        refreshDetectionSummary();
+        showPopup("✅ Detection summary refreshed!");
+    });
+
+    document.getElementById("update-log-form").addEventListener("submit", handleUpdateLog);
+});
+</script>
+
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <p>Current Time: {{ summary.current_time }}</p>
+    <p>*Auto-refreshing every 5 seconds</p>
+</div>
+
+</body>
+</html>

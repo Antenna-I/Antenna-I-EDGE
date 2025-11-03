@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+jinja2
+python-dotenv
+numpy<2
+pandas>=1.3,<2.1
+scikit-learn==1.2.2
+joblib>=1.1.0
+tflite-runtime==2.13.0
+holidays==0.29
